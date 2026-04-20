@@ -322,6 +322,137 @@
     .signout-btn { background: none; border: 1px solid var(--border); color: var(--text-faint); padding: 6px 13px; border-radius: 7px; font-family: var(--font-head); font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s; display: flex; align-items: center; gap: 6px; }
     .signout-btn:hover { border-color: var(--danger); color: var(--danger); }
     .user-email { font-size: 12px; color: var(--text-faint); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ══════════════════════════════════════════════════════════
+       MOBILE BOTTOM NAV BAR
+    ══════════════════════════════════════════════════════════ */
+    #bottom-nav {
+      display: none;
+      position: fixed; bottom: 0; left: 0; right: 0;
+      height: 60px; z-index: 60;
+      background: var(--surface); border-top: 1px solid var(--border);
+      flex-direction: row;
+    }
+    .bn-tab {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 4px;
+      cursor: pointer; color: var(--text-faint);
+      font-family: var(--font-head); font-size: 10px; font-weight: 700;
+      letter-spacing: .5px; text-transform: uppercase;
+      transition: color .15s; border: none; background: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .bn-tab .bn-icon { font-size: 20px; line-height: 1; }
+    .bn-tab.active { color: var(--accent); }
+    .bn-tab.active .bn-icon { filter: drop-shadow(0 0 4px rgba(240,123,14,.5)); }
+
+    /* ══════════════════════════════════════════════════════════
+       RESPONSIVE BREAKPOINTS
+    ══════════════════════════════════════════════════════════ */
+    @media (max-width: 640px) {
+      /* Topbar */
+      #topbar { padding: 0 14px; gap: 8px; height: 52px; }
+      .logo { font-size: 17px; }
+      .logo-icon { width: 26px; height: 26px; font-size: 13px; }
+      .nav-tabs { display: none; }          /* replaced by bottom nav */
+      #grand-total-pill { font-size: 11px; padding: 4px 10px; }
+      .user-email { display: none; }        /* save space */
+      .signout-btn { padding: 5px 10px; font-size: 11px; }
+      .signout-btn span { display: none; }  /* icon only */
+
+      /* Bottom nav visible */
+      #bottom-nav { display: flex; }
+
+      /* Push page content above bottom nav */
+      .page-scroll { padding: 16px 14px 80px; }
+
+      /* Breadcrumb */
+      #breadcrumb { padding: 10px 14px 0; font-size: 12px; }
+
+      /* Page header */
+      .page-header { gap: 10px; margin-bottom: 18px; }
+      .ph-left h1 { font-size: 20px; }
+      .ph-left .ph-meta { font-size: 11px; }
+      .add-btn { padding: 8px 14px; font-size: 12px; }
+      .type-tag { font-size: 9px; padding: 3px 8px; }
+
+      /* Category & sub grids — 2 columns */
+      .cat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      .sub-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      .cat-card { padding: 14px 12px; border-radius: 11px; }
+      .cat-card .card-icon { font-size: 22px; margin-bottom: 8px; }
+      .cat-card .card-name { font-size: 15px; margin-bottom: 6px; }
+      .sub-card { padding: 14px 12px; border-radius: 10px; }
+      .sub-name { font-size: 14px; margin-bottom: 7px; }
+
+      /* Summary pills */
+      .summary-bar { gap: 8px; }
+      .s-pill { padding: 7px 12px; }
+      .s-pill .sv { font-size: 13px; }
+
+      /* Search/filter bar — stack vertically */
+      .sf-bar { gap: 8px; }
+      .search-wrap { min-width: 0; }
+      .sf-select { min-width: 0; flex: 1; font-size: 12px; padding: 8px 10px; }
+      .clear-filters { font-size: 11px; padding: 8px 10px; }
+
+      /* Table — tighter */
+      thead th { padding: 8px 8px; font-size: 10px; letter-spacing: 1px; }
+      tbody td { padding: 10px 8px; font-size: 12px; }
+      .td-desc { display: none; }          /* hide desc col on mobile */
+      .role-tag { font-size: 10px; padding: 2px 7px; }
+
+      /* Analytics */
+      .at-hero { padding: 20px 18px; gap: 16px; flex-direction: column; }
+      .hero-amount { font-size: 30px; }
+      .hero-stats { gap: 14px; }
+      .hs .hv { font-size: 16px; }
+
+      .at-grid-2 { grid-template-columns: 1fr; gap: 14px; }
+      .at-card { padding: 16px 14px; }
+      .at-card-title { font-size: 14px; }
+      .at-section-title { font-size: 11px; }
+
+      .month-filter-row { gap: 8px; flex-wrap: wrap; }
+      .mf-select { font-size: 12px; padding: 7px 10px; }
+
+      .me-row { padding: 9px 11px; gap: 8px; flex-wrap: wrap; }
+      .me-date { display: none; }          /* save space on tiny screens */
+
+      /* Modal — full-width bottom sheet style */
+      .modal-bg { align-items: flex-end; padding: 0; }
+      .modal {
+        border-radius: 18px 18px 0 0; padding: 22px 20px 32px;
+        max-width: 100%; animation: slideUp .25s ease;
+      }
+      @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+      .modal h2 { font-size: 17px; margin-bottom: 16px; }
+      .fr { margin-bottom: 12px; }
+      .fr input, .fr textarea, .fr select { font-size: 16px; padding: 10px 12px; } /* 16px prevents iOS zoom */
+      .type-pick { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .tp { padding: 10px 8px; gap: 7px; }
+      .tp .ti { font-size: 18px; }
+      .tp .tl strong { font-size: 11px; }
+      .ma { gap: 8px; }
+      .btn-c, .btn-s { padding: 10px 16px; font-size: 13px; }
+
+      /* Login card */
+      .login-card { padding: 28px 22px; border-radius: 16px; }
+      .login-logo { font-size: 20px; }
+      .login-tagline { font-size: 12px; margin-bottom: 24px; }
+      .login-card .lfr input { font-size: 16px; } /* prevent iOS zoom */
+
+      /* Toast */
+      #toast { bottom: 70px; left: 14px; right: 14px; text-align: center; }
+    }
+
+    /* Very small phones */
+    @media (max-width: 380px) {
+      .cat-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .sub-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .hero-amount { font-size: 26px; }
+      .add-btn { font-size: 11px; padding: 7px 12px; }
+    }
   </style>
 </head>
 <body>
@@ -356,6 +487,16 @@
   <div id="grand-total-pill">Total <strong id="gt">₹0</strong></div>
   <span class="user-email" id="user-email-display"></span>
   <button class="signout-btn" onclick="doSignOut()" title="Sign out">⎋ Sign Out</button>
+</div>
+
+<!-- BOTTOM NAV (mobile only) -->
+<div id="bottom-nav" style="display:none;">
+  <button class="bn-tab active" id="bn-inventory" onclick="switchTab('inventory')">
+    <span class="bn-icon">📦</span>Inventory
+  </button>
+  <button class="bn-tab" id="bn-analytics" onclick="switchTab('analytics')">
+    <span class="bn-icon">📊</span>Analytics
+  </button>
 </div>
 
 <!-- APP BODY -->
@@ -568,7 +709,7 @@
 <script>
 // ── FIREBASE CONFIG ────────────────────────────────────────────
 const FIREBASE_CONFIG = {
- apiKey: "AIzaSyBw9xUOfkaILIjhY4bC5BntG6mtYMKqsl0",
+  apiKey: "AIzaSyBw9xUOfkaILIjhY4bC5BntG6mtYMKqsl0",
     authDomain: "construction-manager-591c8.firebaseapp.com",
     projectId: "construction-manager-591c8",
     storageBucket: "construction-manager-591c8.firebasestorage.app",
@@ -623,6 +764,7 @@ window.addEventListener('DOMContentLoaded', () => {
           document.getElementById('loading').style.display = 'none';
           document.getElementById('topbar').style.display  = 'flex';
           document.getElementById('app-body').style.display = 'flex';
+          document.getElementById('bottom-nav').style.display = 'flex';
           listenCategories();
           goTo('cats');
         })
@@ -635,6 +777,7 @@ window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('loading').style.display  = 'none';
       document.getElementById('topbar').style.display   = 'none';
       document.getElementById('app-body').style.display = 'none';
+      document.getElementById('bottom-nav').style.display = 'none';
       document.getElementById('login-screen').style.display = 'flex';
     }
   });
@@ -689,6 +832,9 @@ function switchTab(tab) {
   document.getElementById('tab-inventory').classList.toggle('active', tab==='inventory');
   document.getElementById('tab-analytics').classList.toggle('active', tab==='analytics');
   document.getElementById('breadcrumb').classList.toggle('show', tab==='inventory');
+  // Sync bottom nav
+  document.getElementById('bn-inventory').classList.toggle('active', tab==='inventory');
+  document.getElementById('bn-analytics').classList.toggle('active', tab==='analytics');
 
   if (tab==='analytics') buildAnalytics();
 }
