@@ -6,7 +6,9 @@
   <title>BuildLedger — Construction Inventory</title>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -31,245 +33,494 @@
       --shadow:    0 8px 32px rgba(0,0,0,.55);
     }
     html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-body); }
-    body { display: flex; flex-direction: column; }
-    ::-webkit-scrollbar { width: 5px; }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
-    /* TOPBAR */
+    /* ── TOPBAR ─────────────────────────────────────────────── */
     #topbar {
       height: 58px; flex-shrink: 0;
       background: var(--surface); border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; padding: 0 28px; gap: 16px;
-      position: sticky; top: 0; z-index: 50;
+      display: flex; align-items: center; padding: 0 24px; gap: 12px;
+      z-index: 50;
     }
-    .logo { font-family: var(--font-head); font-size: 21px; font-weight: 800; letter-spacing: 1px; display: flex; align-items: center; gap: 9px; }
-    .logo-icon { width: 30px; height: 30px; background: var(--accent); border-radius: 6px; display: grid; place-items: center; font-size: 15px; }
+    .logo { font-family: var(--font-head); font-size: 20px; font-weight: 800; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
+    .logo-icon { width: 29px; height: 29px; background: var(--accent); border-radius: 6px; display: grid; place-items: center; font-size: 14px; }
     .logo span { color: var(--accent); }
     .spacer { flex: 1; }
-    #grand-total-pill { font-family: var(--font-mono); font-size: 12px; background: var(--surface2); border: 1px solid var(--border); padding: 5px 14px; border-radius: 20px; color: var(--text-dim); }
+    #grand-total-pill { font-family: var(--font-mono); font-size: 12px; background: var(--surface2); border: 1px solid var(--border); padding: 5px 13px; border-radius: 20px; color: var(--text-dim); white-space: nowrap; }
     #grand-total-pill strong { color: var(--accent2); }
+    /* Nav tabs */
+    .nav-tabs { display: flex; gap: 4px; }
+    .nav-tab {
+      font-family: var(--font-head); font-size: 13px; font-weight: 700;
+      letter-spacing: .5px; padding: 7px 14px; border-radius: 7px;
+      border: 1px solid transparent; cursor: pointer; color: var(--text-dim);
+      background: transparent; transition: all .15s; display: flex; align-items: center; gap: 6px;
+    }
+    .nav-tab:hover { background: var(--surface2); color: var(--text); }
+    .nav-tab.active { background: var(--surface2); border-color: var(--border); color: var(--text); }
+    .nav-tab.active .tab-dot { background: var(--accent); }
+    .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); transition: background .15s; }
 
-    /* BREADCRUMB */
-    #breadcrumb { display: flex; align-items: center; gap: 8px; padding: 14px 28px 0; font-size: 13px; color: var(--text-faint); flex-shrink: 0; flex-wrap: wrap; }
+    /* ── BREADCRUMB ─────────────────────────────────────────── */
+    #breadcrumb { display: none; align-items: center; gap: 8px; padding: 12px 24px 0; font-size: 13px; flex-shrink: 0; flex-wrap: wrap; }
+    #breadcrumb.show { display: flex; }
     .bc-item { cursor: pointer; color: var(--text-dim); transition: color .15s; }
     .bc-item:hover { color: var(--accent); }
     .bc-item.active { color: var(--text); font-weight: 600; cursor: default; }
     .bc-sep { color: var(--text-faint); }
 
-    /* PAGES */
-    #pages { flex: 1; overflow-y: auto; padding: 24px 28px 48px; }
+    /* ── PAGES WRAPPER ──────────────────────────────────────── */
+    #app-body { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+    .page-scroll { flex: 1; overflow-y: auto; padding: 22px 24px 48px; }
 
-    /* PAGE HEADER */
-    .page-header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; flex-wrap: wrap; }
-    .back-btn { width: 36px; height: 36px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border); color: var(--text-dim); font-size: 17px; display: grid; place-items: center; cursor: pointer; transition: all .15s; flex-shrink: 0; }
+    /* ── PAGE HEADER ────────────────────────────────────────── */
+    .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+    .back-btn { width: 34px; height: 34px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border); color: var(--text-dim); font-size: 16px; display: grid; place-items: center; cursor: pointer; transition: all .15s; flex-shrink: 0; }
     .back-btn:hover { background: var(--surface3); color: var(--text); border-color: var(--accent); }
     .ph-left { display: flex; flex-direction: column; }
-    .ph-left h1 { font-family: var(--font-head); font-size: 28px; font-weight: 800; letter-spacing: .5px; line-height: 1; }
-    .ph-left .ph-meta { font-size: 13px; color: var(--text-faint); margin-top: 4px; }
-    .type-tag { font-family: var(--font-head); font-size: 10px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; padding: 4px 11px; border-radius: 20px; }
+    .ph-left h1 { font-family: var(--font-head); font-size: 26px; font-weight: 800; letter-spacing: .5px; line-height: 1; }
+    .ph-left .ph-meta { font-size: 12px; color: var(--text-faint); margin-top: 4px; }
+    .type-tag { font-family: var(--font-head); font-size: 10px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; padding: 3px 10px; border-radius: 20px; }
     .type-tag.labour  { background: rgba(124,111,255,.18); color: var(--labour);   border: 1px solid rgba(124,111,255,.35); }
     .type-tag.general { background: rgba(14,184,160,.18);  color: var(--material); border: 1px solid rgba(14,184,160,.35); }
-    .add-btn { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 7px; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #000; border: none; padding: 10px 20px; border-radius: 9px; font-family: var(--font-head); font-size: 14px; font-weight: 800; letter-spacing: .5px; cursor: pointer; box-shadow: 0 4px 16px rgba(240,123,14,.28); transition: opacity .15s, transform .12s; }
+    .add-btn { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 6px; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #000; border: none; padding: 9px 18px; border-radius: 8px; font-family: var(--font-head); font-size: 13px; font-weight: 800; letter-spacing: .5px; cursor: pointer; box-shadow: 0 4px 14px rgba(240,123,14,.25); transition: opacity .15s, transform .1s; }
     .add-btn:hover { opacity: .88; transform: translateY(-1px); }
 
-    /* CATEGORY GRID */
-    .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
-    .cat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px 20px; cursor: pointer; transition: all .18s; position: relative; overflow: hidden; }
+    /* ── CATEGORY GRID ──────────────────────────────────────── */
+    .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+    .cat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: 20px 18px; cursor: pointer; transition: all .17s; position: relative; overflow: hidden; }
     .cat-card:hover { border-color: var(--accent); background: var(--surface2); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
-    .cat-card .card-icon { font-size: 30px; margin-bottom: 12px; display: block; }
-    .cat-card .card-name { font-family: var(--font-head); font-size: 19px; font-weight: 800; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cat-card .card-icon { font-size: 28px; margin-bottom: 10px; display: block; }
+    .cat-card .card-name { font-family: var(--font-head); font-size: 18px; font-weight: 800; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cat-card .card-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .cat-card .card-count { font-family: var(--font-mono); font-size: 11px; background: var(--surface3); color: var(--text-dim); padding: 3px 9px; border-radius: 10px; }
-    .cat-card .card-type { font-family: var(--font-head); font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; padding: 2px 8px; border-radius: 10px; }
-    .cat-card .card-type.labour  { background: rgba(124,111,255,.15); color: var(--labour); }
-    .cat-card .card-type.general { background: rgba(14,184,160,.15);  color: var(--material); }
-    .del-card { position: absolute; top: 10px; right: 10px; opacity: 0; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.3); color: var(--danger); border-radius: 6px; padding: 3px 9px; font-size: 12px; cursor: pointer; transition: opacity .15s; }
+    .card-count { font-family: var(--font-mono); font-size: 11px; background: var(--surface3); color: var(--text-dim); padding: 3px 8px; border-radius: 9px; }
+    .card-type { font-family: var(--font-head); font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; padding: 2px 8px; border-radius: 9px; }
+    .card-type.labour  { background: rgba(124,111,255,.15); color: var(--labour); }
+    .card-type.general { background: rgba(14,184,160,.15);  color: var(--material); }
+    .del-card { position: absolute; top: 9px; right: 9px; opacity: 0; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.3); color: var(--danger); border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; transition: opacity .15s; }
     .cat-card:hover .del-card { opacity: 1; }
 
-    /* SUBCATEGORY GRID */
-    .sub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
-    .sub-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px 18px; cursor: pointer; transition: all .17s; position: relative; }
-    .sub-card:hover { border-color: var(--accent2); background: var(--surface2); transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
-    .sub-card .sub-name { font-family: var(--font-head); font-size: 17px; font-weight: 700; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sub-card .sub-stats { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); }
-    .sub-card .sub-total { color: var(--accent2); font-size: 13px; }
-    .del-sub { position: absolute; top: 8px; right: 8px; opacity: 0; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.3); color: var(--danger); border-radius: 5px; padding: 2px 7px; font-size: 11px; cursor: pointer; transition: opacity .15s; }
+    /* ── SUBCATEGORY GRID ───────────────────────────────────── */
+    .sub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 13px; }
+    .sub-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 16px; cursor: pointer; transition: all .16s; position: relative; }
+    .sub-card:hover { border-color: var(--accent2); background: var(--surface2); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+    .sub-name { font-family: var(--font-head); font-size: 16px; font-weight: 700; margin-bottom: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub-stats { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); }
+    .sub-total { color: var(--accent2); font-size: 13px; }
+    .del-sub { position: absolute; top: 7px; right: 7px; opacity: 0; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.3); color: var(--danger); border-radius: 5px; padding: 2px 6px; font-size: 11px; cursor: pointer; transition: opacity .15s; }
     .sub-card:hover .del-sub { opacity: 1; }
 
-    /* ENTRIES */
-    .summary-bar { display: flex; gap: 14px; margin-bottom: 22px; flex-wrap: wrap; }
-    .s-pill { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 18px; font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); display: flex; flex-direction: column; gap: 3px; }
-    .s-pill .sv { color: var(--accent2); font-size: 16px; font-weight: 500; }
+    /* ── ENTRIES PAGE ───────────────────────────────────────── */
+    .summary-bar { display: flex; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+    .s-pill { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 9px 16px; font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); display: flex; flex-direction: column; gap: 3px; }
+    .s-pill .sv { color: var(--accent2); font-size: 15px; font-weight: 500; }
+
+    /* Search & Filter Bar */
+    .sf-bar {
+      display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center;
+    }
+    .search-wrap { position: relative; flex: 1; min-width: 180px; }
+    .search-wrap .si {
+      width: 100%; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text); font-family: var(--font-body);
+      font-size: 13px; padding: 9px 12px 9px 36px; outline: none; transition: border-color .15s;
+    }
+    .search-wrap .si:focus { border-color: var(--accent); }
+    .search-wrap .search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-faint); font-size: 14px; pointer-events: none; }
+    .sf-select {
+      background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+      color: var(--text); font-family: var(--font-body); font-size: 13px;
+      padding: 9px 12px; outline: none; cursor: pointer; transition: border-color .15s;
+      -webkit-appearance: none; min-width: 130px;
+    }
+    .sf-select:focus { border-color: var(--accent); }
+    .sf-select option { background: var(--surface2); }
+    .clear-filters {
+      background: none; border: 1px solid var(--border); color: var(--text-faint);
+      border-radius: 8px; padding: 9px 13px; font-family: var(--font-head);
+      font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s;
+      white-space: nowrap;
+    }
+    .clear-filters:hover { border-color: var(--accent); color: var(--accent); }
+    .filter-count {
+      font-family: var(--font-mono); font-size: 11px; color: var(--text-faint);
+      white-space: nowrap; padding: 0 4px;
+    }
+    .filter-count span { color: var(--accent2); }
+
     .tbl-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    thead th { font-family: var(--font-head); font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--text-faint); padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); background: var(--bg); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th { font-family: var(--font-head); font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--text-faint); padding: 9px 13px; text-align: left; border-bottom: 1px solid var(--border); background: var(--bg); }
     tbody tr { border-bottom: 1px solid rgba(42,53,70,.4); transition: background .1s; }
     tbody tr:hover { background: var(--surface2); }
-    tbody td { padding: 12px 14px; vertical-align: middle; }
-    .td-num  { color: var(--text-faint); font-family: var(--font-mono); font-size: 12px; }
+    tbody td { padding: 11px 13px; vertical-align: middle; }
+    .td-num  { color: var(--text-faint); font-family: var(--font-mono); font-size: 11px; }
     .td-name { font-weight: 600; }
     .td-date { font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); }
     .td-amt  { font-family: var(--font-mono); color: var(--accent2); font-weight: 500; }
-    .td-desc { color: var(--text-dim); font-size: 13px; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .role-tag { font-size: 11px; background: rgba(124,111,255,.15); color: var(--labour); padding: 3px 9px; border-radius: 12px; white-space: nowrap; }
-    .del-row { background: none; border: 1px solid transparent; color: var(--text-faint); cursor: pointer; padding: 5px 8px; border-radius: 6px; font-size: 14px; transition: all .15s; }
+    .td-desc { color: var(--text-dim); font-size: 12px; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .role-tag { font-size: 11px; background: rgba(124,111,255,.15); color: var(--labour); padding: 3px 9px; border-radius: 11px; white-space: nowrap; }
+    .del-row { background: none; border: 1px solid transparent; color: var(--text-faint); cursor: pointer; padding: 4px 7px; border-radius: 6px; font-size: 13px; transition: all .14s; }
     .del-row:hover { color: var(--danger); border-color: var(--danger); background: rgba(239,68,68,.1); }
+    .no-results { text-align: center; padding: 40px; color: var(--text-faint); font-size: 13px; }
+    .no-results .nr-icon { font-size: 32px; margin-bottom: 10px; opacity: .4; }
 
-    /* EMPTY */
-    .empty { text-align: center; padding: 70px 20px; color: var(--text-faint); }
-    .empty .ei { font-size: 48px; margin-bottom: 14px; opacity: .4; }
+    /* ── EMPTY ──────────────────────────────────────────────── */
+    .empty { text-align: center; padding: 60px 20px; color: var(--text-faint); }
+    .empty .ei { font-size: 44px; margin-bottom: 12px; opacity: .4; }
     .empty p { font-size: 14px; line-height: 1.7; }
     .empty strong { color: var(--text-dim); }
 
-    /* MODAL */
+    /* ══════════════════════════════════════════════════════════
+       ANALYTICS PAGE
+    ══════════════════════════════════════════════════════════ */
+    .analytics-wrap { display: flex; flex-direction: column; gap: 28px; }
+
+    /* Grand Total Hero */
+    .at-hero {
+      background: linear-gradient(135deg, #1C2430 0%, #131920 100%);
+      border: 1px solid var(--border); border-radius: 16px; padding: 28px 28px;
+      display: flex; align-items: center; gap: 28px; flex-wrap: wrap;
+      position: relative; overflow: hidden;
+    }
+    .at-hero::before {
+      content: ''; position: absolute; right: -20px; top: -30px;
+      width: 180px; height: 180px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(240,123,14,.12) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .hero-main { flex: 1; min-width: 200px; }
+    .hero-label { font-family: var(--font-head); font-size: 11px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: var(--text-faint); margin-bottom: 8px; }
+    .hero-amount { font-family: var(--font-mono); font-size: 40px; font-weight: 500; color: var(--accent2); line-height: 1; }
+    .hero-amount .rupee { font-size: 22px; color: var(--accent); margin-right: 4px; }
+    .hero-sub { font-size: 13px; color: var(--text-faint); margin-top: 8px; }
+    .hero-stats { display: flex; gap: 18px; flex-wrap: wrap; }
+    .hs { text-align: center; }
+    .hs .hv { font-family: var(--font-mono); font-size: 20px; color: var(--text); font-weight: 500; }
+    .hs .hl { font-size: 11px; color: var(--text-faint); margin-top: 3px; }
+
+    /* Section titles */
+    .at-section-title {
+      font-family: var(--font-head); font-size: 13px; font-weight: 700;
+      letter-spacing: 2px; text-transform: uppercase; color: var(--text-faint);
+      margin-bottom: 16px; display: flex; align-items: center; gap: 10px;
+    }
+    .at-section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+    /* Analytics grid */
+    .at-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 760px) { .at-grid-2 { grid-template-columns: 1fr; } }
+    .at-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 13px;
+      padding: 20px 20px;
+    }
+    .at-card-title { font-family: var(--font-head); font-size: 15px; font-weight: 700; margin-bottom: 18px; display: flex; align-items: center; gap: 8px; }
+
+    /* Category bars */
+    .cat-bar-list { display: flex; flex-direction: column; gap: 14px; }
+    .cat-bar-row { }
+    .cb-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
+    .cb-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+    .cb-amt { font-family: var(--font-mono); font-size: 12px; color: var(--accent2); white-space: nowrap; }
+    .cb-pct { font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); margin-left: 8px; }
+    .cb-track { height: 7px; background: var(--surface3); border-radius: 4px; overflow: hidden; }
+    .cb-fill { height: 100%; border-radius: 4px; transition: width .6s cubic-bezier(.4,0,.2,1); }
+
+    /* Chart canvas */
+    .chart-container { position: relative; width: 100%; }
+
+    /* Monthly filter */
+    .month-filter-row { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+    .month-filter-row label { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+    .mf-select {
+      background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+      color: var(--text); font-family: var(--font-body); font-size: 13px;
+      padding: 7px 12px; outline: none; cursor: pointer; -webkit-appearance: none;
+      transition: border-color .15s;
+    }
+    .mf-select:focus { border-color: var(--accent); }
+    .mf-select option { background: var(--surface2); }
+
+    /* Monthly entries table */
+    .monthly-entry-list { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; }
+    .me-row {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 10px 14px; font-size: 13px;
+    }
+    .me-name { flex: 1; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .me-cat  { font-size: 11px; color: var(--text-faint); background: var(--surface3); padding: 2px 8px; border-radius: 8px; white-space: nowrap; }
+    .me-date { font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); white-space: nowrap; }
+    .me-amt  { font-family: var(--font-mono); font-size: 13px; color: var(--accent2); white-space: nowrap; }
+    .me-role { font-size: 11px; background: rgba(124,111,255,.15); color: var(--labour); padding: 2px 8px; border-radius: 8px; white-space: nowrap; }
+
+    /* Top spenders */
+    .top-list { display: flex; flex-direction: column; gap: 10px; }
+    .top-row { display: flex; align-items: center; gap: 12px; }
+    .top-rank { font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); width: 20px; text-align: right; flex-shrink: 0; }
+    .top-name { flex: 1; font-size: 13px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-cat  { font-size: 11px; color: var(--text-faint); }
+    .top-amt  { font-family: var(--font-mono); font-size: 13px; color: var(--accent2); white-space: nowrap; }
+
+    /* ── MODAL ──────────────────────────────────────────────── */
     .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.72); backdrop-filter: blur(5px); z-index: 100; align-items: center; justify-content: center; padding: 20px; }
     .modal-bg.open { display: flex; }
-    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 28px 30px; width: 100%; max-width: 450px; box-shadow: var(--shadow); animation: su .2s ease; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 26px 28px; width: 100%; max-width: 440px; box-shadow: var(--shadow); animation: su .2s ease; }
     @keyframes su { from { transform: translateY(18px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-    .modal h2 { font-family: var(--font-head); font-size: 20px; font-weight: 800; margin-bottom: 22px; }
+    .modal h2 { font-family: var(--font-head); font-size: 19px; font-weight: 800; margin-bottom: 20px; }
     .modal h2 .ac { color: var(--accent); }
-    .fr { margin-bottom: 15px; }
-    .fr label { display: block; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-dim); margin-bottom: 7px; }
+    .fr { margin-bottom: 14px; }
+    .fr label { display: block; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-dim); margin-bottom: 6px; }
     .fr label .opt { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-faint); font-size: 10px; margin-left: 4px; }
-    .fr input, .fr textarea, .fr select { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--font-body); font-size: 14px; padding: 10px 13px; outline: none; transition: border-color .15s; -webkit-appearance: none; }
+    .fr input, .fr textarea, .fr select { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--font-body); font-size: 14px; padding: 9px 12px; outline: none; transition: border-color .15s; -webkit-appearance: none; }
     .fr input:focus, .fr textarea:focus, .fr select:focus { border-color: var(--accent); }
-    .fr textarea { resize: vertical; min-height: 68px; }
+    .fr textarea { resize: vertical; min-height: 65px; }
     .fr select option { background: var(--surface2); }
     .type-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .tp { border: 2px solid var(--border); border-radius: 9px; padding: 13px 12px; cursor: pointer; transition: all .15s; display: flex; align-items: center; gap: 10px; }
+    .tp { border: 2px solid var(--border); border-radius: 9px; padding: 12px 10px; cursor: pointer; transition: all .15s; display: flex; align-items: center; gap: 9px; }
     .tp:hover { border-color: var(--accent); }
     .tp.sel.general { border-color: var(--material); background: rgba(14,184,160,.1); }
     .tp.sel.labour  { border-color: var(--labour);   background: rgba(124,111,255,.1); }
-    .tp .ti { font-size: 22px; }
-    .tp .tl strong { display: block; font-size: 13px; font-weight: 700; }
+    .tp .ti { font-size: 20px; }
+    .tp .tl strong { display: block; font-size: 12px; font-weight: 700; }
     .tp .tl span   { font-size: 11px; color: var(--text-faint); }
-    .ma { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
-    .btn-c { background: var(--surface2); border: 1px solid var(--border); color: var(--text-dim); padding: 10px 20px; border-radius: 8px; font-family: var(--font-head); font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s; }
+    .ma { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+    .btn-c { background: var(--surface2); border: 1px solid var(--border); color: var(--text-dim); padding: 9px 18px; border-radius: 8px; font-family: var(--font-head); font-size: 13px; font-weight: 700; cursor: pointer; transition: background .15s; }
     .btn-c:hover { background: var(--surface3); color: var(--text); }
-    .btn-s { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #000; border: none; padding: 10px 24px; border-radius: 8px; font-family: var(--font-head); font-size: 14px; font-weight: 800; cursor: pointer; transition: opacity .15s; }
+    .btn-s { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #000; border: none; padding: 9px 22px; border-radius: 8px; font-family: var(--font-head); font-size: 13px; font-weight: 800; cursor: pointer; transition: opacity .15s; }
     .btn-s:hover { opacity: .88; }
 
-    /* LOADING */
-    #loading { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; z-index: 999; }
-    .spin { width: 38px; height: 38px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: sp .7s linear infinite; }
+    /* ── LOADING ────────────────────────────────────────────── */
+    #loading { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 999; }
+    .spin { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: sp .7s linear infinite; }
     @keyframes sp { to { transform: rotate(360deg); } }
     #loading p { font-size: 14px; color: var(--text-faint); }
 
-    /* TOAST */
-    #toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 11px 18px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow); opacity: 0; transform: translateY(8px); pointer-events: none; transition: all .25s; z-index: 200; }
+    /* ── TOAST ──────────────────────────────────────────────── */
+    #toast { position: fixed; bottom: 22px; right: 22px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; font-size: 13px; font-weight: 500; box-shadow: var(--shadow); opacity: 0; transform: translateY(8px); pointer-events: none; transition: all .25s; z-index: 200; }
     #toast.show { opacity: 1; transform: translateY(0); }
     #toast.ok  { border-color: var(--success); color: var(--success); }
     #toast.err { border-color: var(--danger);  color: var(--danger); }
+    /* ── LOGIN SCREEN ───────────────────────────────────────── */
+    #login-screen { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 998; padding: 24px; }
+    .login-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 40px 38px; width: 100%; max-width: 400px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+    .login-card::before { content: ""; position: absolute; top: -60px; right: -60px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(240,123,14,.1) 0%, transparent 70%); pointer-events: none; }
+    .login-logo { display: flex; align-items: center; gap: 10px; font-family: var(--font-head); font-size: 24px; font-weight: 800; letter-spacing: 1px; margin-bottom: 6px; }
+    .login-logo .li { width: 34px; height: 34px; background: var(--accent); border-radius: 8px; display: grid; place-items: center; font-size: 17px; }
+    .login-logo span { color: var(--accent); }
+    .login-tagline { font-size: 13px; color: var(--text-faint); margin-bottom: 32px; }
+    .login-card .lfr { margin-bottom: 16px; }
+    .login-card .lfr label { display: block; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-dim); margin-bottom: 7px; }
+    .login-card .lfr input { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 9px; color: var(--text); font-family: var(--font-body); font-size: 14px; padding: 11px 14px; outline: none; transition: border-color .15s; }
+    .login-card .lfr input:focus { border-color: var(--accent); }
+    .login-btn { width: 100%; margin-top: 8px; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #000; border: none; padding: 13px; border-radius: 9px; font-family: var(--font-head); font-size: 15px; font-weight: 800; letter-spacing: .5px; cursor: pointer; transition: opacity .15s, transform .1s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .login-btn:hover { opacity: .88; transform: translateY(-1px); }
+    .login-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+    .login-error { margin-top: 14px; font-size: 13px; color: var(--danger); text-align: center; min-height: 18px; }
+    .signout-btn { background: none; border: 1px solid var(--border); color: var(--text-faint); padding: 6px 13px; border-radius: 7px; font-family: var(--font-head); font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s; display: flex; align-items: center; gap: 6px; }
+    .signout-btn:hover { border-color: var(--danger); color: var(--danger); }
+    .user-email { font-size: 12px; color: var(--text-faint); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 </head>
 <body>
 
-<!-- LOADING -->
-<div id="loading">
-  <div class="spin"></div>
-  <p>Connecting to Firebase…</p>
+<!-- LOGIN SCREEN -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="login-logo"><div class="li">🏗️</div>BUILD<span>LEDGER</span></div>
+    <div class="login-tagline">Construction Inventory Manager — Sign in to continue</div>
+    <div class="lfr"><label>Email</label><input id="login-email" type="email" placeholder="you@example.com" autocomplete="username"/></div>
+    <div class="lfr"><label>Password</label><input id="login-password" type="password" placeholder="••••••••" autocomplete="current-password"/></div>
+    <button class="login-btn" id="login-btn" onclick="doLogin()">🔐 Sign In</button>
+    <div class="login-error" id="login-error"></div>
+  </div>
 </div>
+
+<!-- LOADING -->
+<div id="loading" style="display:none;"><div class="spin"></div><p>Connecting to Firebase…</p></div>
 
 <!-- TOPBAR -->
 <div id="topbar" style="display:none;">
   <div class="logo"><div class="logo-icon">🏗️</div>BUILD<span>LEDGER</span></div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" id="tab-inventory" onclick="switchTab('inventory')">
+      <span class="tab-dot"></span>Inventory
+    </button>
+    <button class="nav-tab" id="tab-analytics" onclick="switchTab('analytics')">
+      <span class="tab-dot"></span>Analytics
+    </button>
+  </div>
   <div class="spacer"></div>
-  <div id="grand-total-pill">Grand Total <strong id="gt">₹0</strong></div>
+  <div id="grand-total-pill">Total <strong id="gt">₹0</strong></div>
+  <span class="user-email" id="user-email-display"></span>
+  <button class="signout-btn" onclick="doSignOut()" title="Sign out">⎋ Sign Out</button>
 </div>
 
-<!-- BREADCRUMB -->
-<div id="breadcrumb" style="display:none;"></div>
+<!-- APP BODY -->
+<div id="app-body" style="display:none;">
 
-<!-- PAGES -->
-<div id="pages" style="display:none;">
+  <!-- ═══ INVENTORY TAB ═══════════════════════════════════════ -->
+  <div id="tab-panel-inventory">
+    <div id="breadcrumb"><span class="bc-item active" onclick="goTo('cats')">Home</span></div>
 
-  <!-- PAGE 1: CATEGORIES -->
-  <div id="pg-cats">
-    <div class="page-header">
-      <div class="ph-left">
-        <h1>My Categories</h1>
-        <div class="ph-meta">Tap a category to view its sections</div>
+    <div class="page-scroll" id="inv-scroll">
+
+      <!-- PAGE 1: CATEGORIES -->
+      <div id="pg-cats">
+        <div class="page-header">
+          <div class="ph-left"><h1>My Categories</h1><div class="ph-meta">Tap a category to view its sections</div></div>
+          <button class="add-btn" onclick="openModal('cat')">＋ Add Category</button>
+        </div>
+        <div id="cat-grid" class="cat-grid"></div>
+        <div id="cat-empty" class="empty" style="display:none;"><div class="ei">📂</div><p>No categories yet.<br/><strong>+ Add Category</strong> to get started.</p></div>
       </div>
-      <button class="add-btn" onclick="openModal('cat')">＋ Add Category</button>
-    </div>
-    <div id="cat-grid" class="cat-grid"></div>
-    <div id="cat-empty" class="empty" style="display:none;">
-      <div class="ei">📂</div>
-      <p>No categories yet.<br/><strong>+ Add Category</strong> to get started.</p>
-    </div>
-  </div>
 
-  <!-- PAGE 2: SUBCATEGORIES -->
-  <div id="pg-subs" style="display:none;">
-    <div class="page-header">
-      <button class="back-btn" onclick="goTo('cats')">←</button>
-      <div class="ph-left">
-        <h1 id="sub-pg-title">—</h1>
-        <div class="ph-meta">Tap a section to add entries</div>
+      <!-- PAGE 2: SUBCATEGORIES -->
+      <div id="pg-subs" style="display:none;">
+        <div class="page-header">
+          <button class="back-btn" onclick="goTo('cats')">←</button>
+          <div class="ph-left"><h1 id="sub-pg-title">—</h1><div class="ph-meta">Tap a section to add entries</div></div>
+          <span class="type-tag" id="sub-pg-tag"></span>
+          <button class="add-btn" onclick="openModal('sub')">＋ Add Section</button>
+        </div>
+        <div id="sub-grid" class="sub-grid"></div>
+        <div id="sub-empty" class="empty" style="display:none;"><div class="ei">📁</div><p>No sections yet.<br/><strong>+ Add Section</strong> to create one.</p></div>
       </div>
-      <span class="type-tag" id="sub-pg-tag"></span>
-      <button class="add-btn" onclick="openModal('sub')">＋ Add Section</button>
-    </div>
-    <div id="sub-grid" class="sub-grid"></div>
-    <div id="sub-empty" class="empty" style="display:none;">
-      <div class="ei">📁</div>
-      <p>No sections yet.<br/><strong>+ Add Section</strong> to create one.</p>
-    </div>
-  </div>
 
-  <!-- PAGE 3: ENTRIES -->
-  <div id="pg-entries" style="display:none;">
-    <div class="page-header">
-      <button class="back-btn" onclick="goTo('subs')">←</button>
-      <div class="ph-left">
-        <h1 id="ent-pg-title">—</h1>
-        <div class="ph-meta" id="ent-pg-meta"></div>
-      </div>
-      <button class="add-btn" onclick="openModal('entry')">＋ Add Entry</button>
-    </div>
-    <div class="summary-bar">
-      <div class="s-pill"><span class="sv" id="ent-count">0</span><span>Entries</span></div>
-      <div class="s-pill"><span class="sv" id="ent-total">₹0</span><span>Total</span></div>
-    </div>
-    <div class="tbl-wrap">
-      <div id="ent-empty" class="empty" style="display:none;">
-        <div class="ei">📋</div>
-        <p>No entries yet.<br/><strong>+ Add Entry</strong> to record one.</p>
-      </div>
-      <table id="ent-table" style="display:none;">
-        <thead id="ent-thead"></thead>
-        <tbody id="ent-tbody"></tbody>
-      </table>
-    </div>
-  </div>
+      <!-- PAGE 3: ENTRIES -->
+      <div id="pg-entries" style="display:none;">
+        <div class="page-header">
+          <button class="back-btn" onclick="goTo('subs')">←</button>
+          <div class="ph-left"><h1 id="ent-pg-title">—</h1><div class="ph-meta" id="ent-pg-meta"></div></div>
+          <button class="add-btn" onclick="openModal('entry')">＋ Add Entry</button>
+        </div>
+        <div class="summary-bar">
+          <div class="s-pill"><span class="sv" id="ent-count">0</span><span>Entries</span></div>
+          <div class="s-pill"><span class="sv" id="ent-total">₹0</span><span>Total</span></div>
+          <div class="s-pill"><span class="sv" id="ent-filtered-count">0</span><span>Showing</span></div>
+        </div>
 
-</div>
+        <!-- SEARCH & FILTER -->
+        <div class="sf-bar">
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input class="si" id="sf-search" type="text" placeholder="Search by name…" oninput="applyFilters()"/>
+          </div>
+          <select class="sf-select" id="sf-month" onchange="applyFilters()">
+            <option value="">All Months</option>
+          </select>
+          <select class="sf-select" id="sf-role" onchange="applyFilters()" style="display:none;">
+            <option value="">All Roles</option>
+          </select>
+          <button class="clear-filters" onclick="clearFilters()">✕ Clear</button>
+          <span class="filter-count" id="filter-count"></span>
+        </div>
+
+        <div class="tbl-wrap">
+          <div id="ent-empty" class="empty" style="display:none;"><div class="ei">📋</div><p>No entries yet.<br/><strong>+ Add Entry</strong> to record one.</p></div>
+          <div id="no-results" class="no-results" style="display:none;"><div class="nr-icon">🔎</div>No entries match your search or filter.</div>
+          <table id="ent-table" style="display:none;">
+            <thead id="ent-thead"></thead>
+            <tbody id="ent-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- /inv-scroll -->
+  </div><!-- /tab-panel-inventory -->
+
+  <!-- ═══ ANALYTICS TAB ══════════════════════════════════════ -->
+  <div id="tab-panel-analytics" style="display:none;">
+    <div class="page-scroll" id="analytics-scroll">
+      <div class="analytics-wrap">
+
+        <!-- HERO -->
+        <div class="at-hero">
+          <div class="hero-main">
+            <div class="hero-label">Grand Total Spent</div>
+            <div class="hero-amount"><span class="rupee">₹</span><span id="a-grand-total">0.00</span></div>
+            <div class="hero-sub" id="a-hero-sub">Across all categories and sections</div>
+          </div>
+          <div class="hero-stats">
+            <div class="hs"><div class="hv" id="a-total-cats">0</div><div class="hl">Categories</div></div>
+            <div class="hs"><div class="hv" id="a-total-entries">0</div><div class="hl">Entries</div></div>
+            <div class="hs"><div class="hv" id="a-this-month">₹0</div><div class="hl">This Month</div></div>
+          </div>
+        </div>
+
+        <!-- CATEGORY BREAKDOWN + PIE CHART -->
+        <div>
+          <div class="at-section-title">Category Breakdown</div>
+          <div class="at-grid-2">
+            <div class="at-card">
+              <div class="at-card-title">💰 Spending by Category</div>
+              <div class="cat-bar-list" id="a-cat-bars"></div>
+            </div>
+            <div class="at-card">
+              <div class="at-card-title">🥧 Category Share</div>
+              <div class="chart-container" style="height:260px;">
+                <canvas id="a-pie-chart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MONTHLY TREND -->
+        <div>
+          <div class="at-section-title">Monthly Trend</div>
+          <div class="at-card">
+            <div class="at-card-title">📈 Monthly Spending (Last 12 Months)</div>
+            <div class="chart-container" style="height:240px;">
+              <canvas id="a-month-chart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- ENTRIES BY MONTH + TOP ITEMS -->
+        <div>
+          <div class="at-section-title">Entries by Month</div>
+          <div class="at-grid-2">
+            <div class="at-card">
+              <div class="at-card-title">📅 Browse by Month</div>
+              <div class="month-filter-row">
+                <label>Select Month:</label>
+                <select class="mf-select" id="a-month-select" onchange="renderMonthEntries()">
+                  <option value="">— Pick a month —</option>
+                </select>
+                <span id="a-month-total" style="font-family:var(--font-mono);font-size:13px;color:var(--accent2);margin-left:auto;"></span>
+              </div>
+              <div class="monthly-entry-list" id="a-month-entries">
+                <div style="text-align:center;color:var(--text-faint);font-size:13px;padding:30px 0;">Select a month above to view entries</div>
+              </div>
+            </div>
+            <div class="at-card">
+              <div class="at-card-title">🏆 Top Entries by Amount</div>
+              <div class="top-list" id="a-top-list"></div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /analytics-wrap -->
+    </div><!-- /analytics-scroll -->
+  </div><!-- /tab-panel-analytics -->
+
+</div><!-- /app-body -->
 
 <!-- MODAL: ADD CATEGORY -->
 <div class="modal-bg" id="m-cat">
   <div class="modal">
     <h2>📁 New <span class="ac">Category</span></h2>
-    <div class="fr">
-      <label>Category Name</label>
-      <input id="i-cat-name" type="text" placeholder="e.g. Roofing, Electricals, Site Labour…" maxlength="60"/>
-    </div>
+    <div class="fr"><label>Category Name</label><input id="i-cat-name" type="text" placeholder="e.g. Roofing, Electricals, Site Labour…" maxlength="60"/></div>
     <div class="fr">
       <label>Type</label>
       <div class="type-pick">
-        <div class="tp general sel" id="tp-gen" onclick="pickType('general')">
-          <div class="ti">🧱</div>
-          <div class="tl"><strong>Material / General</strong><span>Name · Price · Date · Desc</span></div>
-        </div>
-        <div class="tp labour" id="tp-lab" onclick="pickType('labour')">
-          <div class="ti">👷</div>
-          <div class="tl"><strong>Labour</strong><span>Name · Role · Date · Amount</span></div>
-        </div>
+        <div class="tp general sel" id="tp-gen" onclick="pickType('general')"><div class="ti">🧱</div><div class="tl"><strong>Material / General</strong><span>Name · Price · Date · Desc</span></div></div>
+        <div class="tp labour" id="tp-lab" onclick="pickType('labour')"><div class="ti">👷</div><div class="tl"><strong>Labour</strong><span>Name · Role · Date · Amount</span></div></div>
       </div>
     </div>
-    <div class="ma">
-      <button class="btn-c" onclick="closeModal('cat')">Cancel</button>
-      <button class="btn-s" onclick="saveCategory()">Create</button>
-    </div>
+    <div class="ma"><button class="btn-c" onclick="closeModal('cat')">Cancel</button><button class="btn-s" onclick="saveCategory()">Create</button></div>
   </div>
 </div>
 
@@ -277,14 +528,8 @@
 <div class="modal-bg" id="m-sub">
   <div class="modal">
     <h2>📂 New <span class="ac">Section</span></h2>
-    <div class="fr">
-      <label>Section Name</label>
-      <input id="i-sub-name" type="text" placeholder="e.g. Foundation, First Floor, Finishing…" maxlength="60"/>
-    </div>
-    <div class="ma">
-      <button class="btn-c" onclick="closeModal('sub')">Cancel</button>
-      <button class="btn-s" onclick="saveSubcategory()">Create</button>
-    </div>
+    <div class="fr"><label>Section Name</label><input id="i-sub-name" type="text" placeholder="e.g. Foundation, First Floor, Finishing…" maxlength="60"/></div>
+    <div class="ma"><button class="btn-c" onclick="closeModal('sub')">Cancel</button><button class="btn-s" onclick="saveSubcategory()">Create</button></div>
   </div>
 </div>
 
@@ -292,14 +537,12 @@
 <div class="modal-bg" id="m-entry">
   <div class="modal">
     <h2 id="entry-modal-h">📝 New <span class="ac">Entry</span></h2>
-    <!-- General fields -->
     <div id="f-general">
       <div class="fr"><label>Item Name</label><input id="g-name" type="text" placeholder="e.g. TMT Steel Rods, Sand, Cement…"/></div>
       <div class="fr"><label>Price <span style="color:var(--accent);font-size:11px;">(₹)</span></label><input id="g-price" type="number" placeholder="0.00" min="0" step="0.01"/></div>
       <div class="fr"><label>Date</label><input id="g-date" type="date"/></div>
       <div class="fr"><label>Description <span class="opt">(optional)</span></label><textarea id="g-desc" placeholder="Quantity, supplier, notes…"></textarea></div>
     </div>
-    <!-- Labour fields -->
     <div id="f-labour" style="display:none;">
       <div class="fr"><label>Worker Name</label><input id="l-name" type="text" placeholder="e.g. Rajan Kumar"/></div>
       <div class="fr">
@@ -312,27 +555,20 @@
           <option>Supervisor</option><option>Driver</option><option>Other</option>
         </select>
       </div>
-      <div class="fr" id="l-other-row" style="display:none;">
-        <label>Specify Role</label>
-        <input id="l-role-other" type="text" placeholder="Enter role…"/>
-      </div>
+      <div class="fr" id="l-other-row" style="display:none;"><label>Specify Role</label><input id="l-role-other" type="text" placeholder="Enter role…"/></div>
       <div class="fr"><label>Date</label><input id="l-date" type="date"/></div>
       <div class="fr"><label>Amount <span style="color:var(--accent);font-size:11px;">(₹)</span></label><input id="l-amount" type="number" placeholder="0.00" min="0" step="0.01"/></div>
     </div>
-    <div class="ma">
-      <button class="btn-c" onclick="closeModal('entry')">Cancel</button>
-      <button class="btn-s" onclick="saveEntry()">Save Entry</button>
-    </div>
+    <div class="ma"><button class="btn-c" onclick="closeModal('entry')">Cancel</button><button class="btn-s" onclick="saveEntry()">Save Entry</button></div>
   </div>
 </div>
 
-<!-- TOAST -->
 <div id="toast"></div>
 
 <script>
-// ── FIREBASE CONFIG — REPLACE WITH YOUR VALUES ─────────────────
+// ── FIREBASE CONFIG ────────────────────────────────────────────
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyBw9xUOfkaILIjhY4bC5BntG6mtYMKqsl0",
+ apiKey: "AIzaSyBw9xUOfkaILIjhY4bC5BntG6mtYMKqsl0",
     authDomain: "construction-manager-591c8.firebaseapp.com",
     projectId: "construction-manager-591c8",
     storageBucket: "construction-manager-591c8.firebasestorage.app",
@@ -343,431 +579,716 @@ const FIREBASE_CONFIG = {
 
 // ── STATE ──────────────────────────────────────────────────────
 let db;
-let currentPage  = 'cats';
-let curCatId     = null;
-let curCatData   = null;
-let curSubId     = null;
-let curSubData   = null;
-let cats         = {};
-let subs         = {};
-let entries      = {};
-let unsubSubs    = null;
-let unsubEntries = null;
-let catTypeForm  = 'general';
+let activeTab     = 'inventory';
+let currentPage   = 'cats';
+let curCatId      = null, curCatData = null;
+let curSubId      = null, curSubData = null;
+let cats          = {}, subs = {}, entries = {};
+let allData       = [];   // flat array of all entries for analytics
+let unsubSubs     = null, unsubEntries = null;
+let catTypeForm   = 'general';
+let pieChart      = null, monthChart = null;
 
 // ── BOOT ───────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', () => {
   try {
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     db = firebase.firestore();
-    db.collection('categories').limit(1).get()
-      .then(() => {
-        document.getElementById('loading').style.display = 'none';
-        document.getElementById('topbar').style.display = 'flex';
-        document.getElementById('breadcrumb').style.display = 'flex';
-        document.getElementById('pages').style.display = 'block';
-        listenCategories();
-        goTo('cats');
-      })
-      .catch(e => {
-        document.getElementById('loading').style.display = 'none';
-        toast('❌ Firebase: ' + e.message, 'err');
-      });
-  } catch(e) {
-    document.getElementById('loading').style.display = 'none';
-    toast('❌ ' + e.message, 'err');
-  }
+  } catch(e) { console.error(e); }
+
+  // Enter key on password field triggers login
+  document.getElementById('login-password').addEventListener('keydown', e => {
+    if (e.key === 'Enter') doLogin();
+  });
+  document.getElementById('login-email').addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('login-password').focus();
+  });
 
   const today = new Date().toISOString().split('T')[0];
   document.getElementById('g-date').value = today;
   document.getElementById('l-date').value = today;
-
   document.getElementById('l-role').addEventListener('change', function() {
-    document.getElementById('l-other-row').style.display = this.value === 'Other' ? 'block' : 'none';
+    document.getElementById('l-other-row').style.display = this.value==='Other'?'block':'none';
+  });
+
+  // Auth state observer
+  firebase.auth().onAuthStateChanged(user => {
+    if (user) {
+      // Logged in — show app
+      document.getElementById('login-screen').style.display = 'none';
+      document.getElementById('loading').style.display = 'flex';
+      document.getElementById('user-email-display').textContent = user.email;
+      db.collection('categories').limit(1).get()
+        .then(() => {
+          document.getElementById('loading').style.display = 'none';
+          document.getElementById('topbar').style.display  = 'flex';
+          document.getElementById('app-body').style.display = 'flex';
+          listenCategories();
+          goTo('cats');
+        })
+        .catch(e => {
+          document.getElementById('loading').style.display = 'none';
+          toast('❌ Firestore: ' + e.message, 'err');
+        });
+    } else {
+      // Not logged in — show login
+      document.getElementById('loading').style.display  = 'none';
+      document.getElementById('topbar').style.display   = 'none';
+      document.getElementById('app-body').style.display = 'none';
+      document.getElementById('login-screen').style.display = 'flex';
+    }
   });
 });
+
+// ── LOGIN / LOGOUT ─────────────────────────────────────────────
+async function doLogin() {
+  const email    = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const errEl    = document.getElementById('login-error');
+  const btn      = document.getElementById('login-btn');
+  errEl.textContent = '';
+  if (!email || !password) { errEl.textContent = 'Please enter your email and password.'; return; }
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    await firebase.auth().signInWithEmailAndPassword(email, password);
+    // onAuthStateChanged will handle the rest
+  } catch(e) {
+    btn.disabled = false; btn.innerHTML = '🔐 Sign In';
+    const msgs = {
+      'auth/user-not-found':     'No account found with this email.',
+      'auth/wrong-password':     'Incorrect password. Please try again.',
+      'auth/invalid-email':      'Invalid email address.',
+      'auth/too-many-requests':  'Too many attempts. Please wait and try again.',
+      'auth/invalid-credential': 'Invalid email or password.',
+    };
+    errEl.textContent = msgs[e.code] || e.message;
+  }
+}
+
+async function doSignOut() {
+  if (!confirm('Sign out?')) return;
+  // Unsubscribe all listeners
+  if (unsubSubs)    { unsubSubs();    unsubSubs    = null; }
+  if (unsubEntries) { unsubEntries(); unsubEntries = null; }
+  cats = {}; subs = {}; entries = {}; allData = [];
+  await firebase.auth().signOut();
+}
+
+// ── TAB SWITCH ─────────────────────────────────────────────────
+function switchTab(tab) {
+  activeTab = tab;
+  document.getElementById('tab-panel-inventory').style.display = tab==='inventory' ? 'flex' : 'none';
+  document.getElementById('tab-panel-analytics').style.display = tab==='analytics'  ? 'flex' : 'none';
+  document.getElementById('tab-panel-inventory').style.flexDirection = 'column';
+  document.getElementById('tab-panel-analytics').style.flexDirection = 'column';
+  document.getElementById('tab-panel-inventory').style.flex = '1';
+  document.getElementById('tab-panel-analytics').style.flex = '1';
+  document.getElementById('tab-panel-inventory').style.overflow = 'hidden';
+  document.getElementById('tab-panel-analytics').style.overflow = 'hidden';
+
+  document.getElementById('tab-inventory').classList.toggle('active', tab==='inventory');
+  document.getElementById('tab-analytics').classList.toggle('active', tab==='analytics');
+  document.getElementById('breadcrumb').classList.toggle('show', tab==='inventory');
+
+  if (tab==='analytics') buildAnalytics();
+}
 
 // ── NAVIGATION ─────────────────────────────────────────────────
 function goTo(page) {
   currentPage = page;
-  document.getElementById('pg-cats').style.display    = page === 'cats'    ? 'block' : 'none';
-  document.getElementById('pg-subs').style.display    = page === 'subs'    ? 'block' : 'none';
-  document.getElementById('pg-entries').style.display = page === 'entries' ? 'block' : 'none';
+  document.getElementById('pg-cats').style.display    = page==='cats'    ? 'block':'none';
+  document.getElementById('pg-subs').style.display    = page==='subs'    ? 'block':'none';
+  document.getElementById('pg-entries').style.display = page==='entries' ? 'block':'none';
 
-  if (page === 'subs' && curCatId) {
+  if (page==='subs' && curCatId) {
     document.getElementById('sub-pg-title').textContent = curCatData.name;
     const tag = document.getElementById('sub-pg-tag');
-    tag.textContent = curCatData.type === 'labour' ? 'Labour' : 'Material / General';
-    tag.className = 'type-tag ' + curCatData.type;
+    tag.textContent = curCatData.type==='labour'?'Labour':'Material / General';
+    tag.className = 'type-tag '+curCatData.type;
     listenSubcategories();
   }
-
-  if (page === 'entries' && curSubId) {
+  if (page==='entries' && curSubId) {
     document.getElementById('ent-pg-title').textContent = curSubData.name;
-    document.getElementById('ent-pg-meta').textContent  = curCatData.name + ' › ' + curSubData.name;
+    document.getElementById('ent-pg-meta').textContent  = curCatData.name+' › '+curSubData.name;
     setEntryHead();
     listenEntries();
+    clearFilters();
   }
-
   renderBreadcrumb();
-  // scroll pages to top
-  document.getElementById('pages').scrollTop = 0;
+  document.getElementById('inv-scroll').scrollTop = 0;
 }
 
 function renderBreadcrumb() {
   const bc = document.getElementById('breadcrumb');
-  const parts = [{ label: 'Home', page: 'cats' }];
-  if (currentPage === 'subs' || currentPage === 'entries')
-    parts.push({ label: curCatData?.name, page: 'subs' });
-  if (currentPage === 'entries')
-    parts.push({ label: curSubData?.name, page: 'entries' });
-
-  bc.innerHTML = parts.map((p, i) => {
-    const active = i === parts.length - 1;
-    return `<span class="bc-item${active ? ' active' : ''}"
-      onclick="${active ? '' : "goTo('" + p.page + "')"}">${esc(p.label || '')}</span>`
-      + (active ? '' : `<span class="bc-sep">›</span>`);
+  const parts = [{ label:'Home', page:'cats' }];
+  if (currentPage==='subs'||currentPage==='entries') parts.push({ label: curCatData?.name, page:'subs' });
+  if (currentPage==='entries') parts.push({ label: curSubData?.name, page:'entries' });
+  bc.innerHTML = parts.map((p,i) => {
+    const active = i===parts.length-1;
+    return `<span class="bc-item${active?' active':''}" onclick="${active?'':("goTo('"+p.page+"')")}">${esc(p.label||'')}</span>`
+      + (active?'':` <span class="bc-sep">›</span> `);
   }).join('');
 }
 
 // ── FIRESTORE LISTENERS ────────────────────────────────────────
 function listenCategories() {
-  db.collection('categories').orderBy('createdAt', 'asc').onSnapshot(snap => {
+  db.collection('categories').orderBy('createdAt','asc').onSnapshot(snap => {
     cats = {};
     snap.forEach(d => cats[d.id] = d.data());
     renderCats();
     calcGrandTotal();
+    fetchAllDataForAnalytics();
   });
 }
-
 function listenSubcategories() {
-  if (unsubSubs) { unsubSubs(); unsubSubs = null; }
+  if (unsubSubs) { unsubSubs(); unsubSubs=null; }
   unsubSubs = db.collection('categories').doc(curCatId)
-    .collection('subcategories').orderBy('createdAt', 'asc')
-    .onSnapshot(snap => {
-      subs = {};
-      snap.forEach(d => subs[d.id] = d.data());
-      renderSubs();
-    });
+    .collection('subcategories').orderBy('createdAt','asc')
+    .onSnapshot(snap => { subs={}; snap.forEach(d=>subs[d.id]=d.data()); renderSubs(); });
 }
-
 function listenEntries() {
-  if (unsubEntries) { unsubEntries(); unsubEntries = null; }
+  if (unsubEntries) { unsubEntries(); unsubEntries=null; }
   unsubEntries = db.collection('categories').doc(curCatId)
     .collection('subcategories').doc(curSubId)
-    .collection('entries').orderBy('date', 'desc')
+    .collection('entries').orderBy('date','desc')
     .onSnapshot(snap => {
       entries = {};
-      snap.forEach(d => entries[d.id] = d.data());
-      renderEntries();
+      snap.forEach(d => entries[d.id]=d.data());
+      populateEntryFilters();
+      applyFilters();
       calcGrandTotal();
+      fetchAllDataForAnalytics();
     });
 }
 
 // ── RENDER: CATEGORIES ─────────────────────────────────────────
 function renderCats() {
-  const grid  = document.getElementById('cat-grid');
-  const empty = document.getElementById('cat-empty');
-  const ids   = Object.keys(cats);
-  grid.innerHTML = '';
-  empty.style.display = ids.length ? 'none' : 'block';
-
+  const grid=document.getElementById('cat-grid'), empty=document.getElementById('cat-empty');
+  const ids=Object.keys(cats);
+  grid.innerHTML=''; empty.style.display=ids.length?'none':'block';
   ids.forEach(id => {
-    const c = cats[id];
-    const div = document.createElement('div');
-    div.className = 'cat-card';
-    div.innerHTML = `
-      <span class="card-icon">${c.type === 'labour' ? '👷' : '🧱'}</span>
+    const c=cats[id], div=document.createElement('div');
+    div.className='cat-card';
+    div.innerHTML=`
+      <span class="card-icon">${c.type==='labour'?'👷':'🧱'}</span>
       <div class="card-name">${esc(c.name)}</div>
       <div class="card-meta">
-        <span class="card-type ${c.type}">${c.type === 'labour' ? 'Labour' : 'General'}</span>
+        <span class="card-type ${c.type}">${c.type==='labour'?'Labour':'General'}</span>
         <span class="card-count" id="cc-${id}">…</span>
       </div>
-      <button class="del-card" onclick="deleteCat('${id}',event)">✕ Delete</button>
-    `;
-    div.addEventListener('click', () => { curCatId = id; curCatData = c; goTo('subs'); });
+      <button class="del-card" onclick="deleteCat('${id}',event)">✕ Delete</button>`;
+    div.addEventListener('click',()=>{ curCatId=id; curCatData=c; goTo('subs'); });
     grid.appendChild(div);
     loadCatCount(id);
   });
 }
-
 async function loadCatCount(id) {
-  const snap = await db.collection('categories').doc(id).collection('subcategories').get();
-  const el = document.getElementById(`cc-${id}`);
-  if (el) el.textContent = snap.size + ' section' + (snap.size !== 1 ? 's' : '');
+  const s=await db.collection('categories').doc(id).collection('subcategories').get();
+  const el=document.getElementById(`cc-${id}`);
+  if (el) el.textContent=s.size+' section'+(s.size!==1?'s':'');
 }
 
 // ── RENDER: SUBCATEGORIES ──────────────────────────────────────
 function renderSubs() {
-  const grid  = document.getElementById('sub-grid');
-  const empty = document.getElementById('sub-empty');
-  const ids   = Object.keys(subs);
-  grid.innerHTML = '';
-  empty.style.display = ids.length ? 'none' : 'block';
-
+  const grid=document.getElementById('sub-grid'), empty=document.getElementById('sub-empty');
+  const ids=Object.keys(subs);
+  grid.innerHTML=''; empty.style.display=ids.length?'none':'block';
   ids.forEach(id => {
-    const s = subs[id];
-    const div = document.createElement('div');
-    div.className = 'sub-card';
-    div.innerHTML = `
+    const s=subs[id], div=document.createElement('div');
+    div.className='sub-card';
+    div.innerHTML=`
       <div class="sub-name">${esc(s.name)}</div>
       <div class="sub-stats">
         <span id="sc-${id}">… entries</span>
         <span class="sub-total" id="st-${id}">₹—</span>
       </div>
-      <button class="del-sub" onclick="deleteSub('${id}',event)">✕</button>
-    `;
-    div.addEventListener('click', () => { curSubId = id; curSubData = s; goTo('entries'); });
+      <button class="del-sub" onclick="deleteSub('${id}',event)">✕</button>`;
+    div.addEventListener('click',()=>{ curSubId=id; curSubData=s; goTo('entries'); });
     grid.appendChild(div);
     loadSubStats(id);
   });
 }
-
 async function loadSubStats(subId) {
-  const snap = await db.collection('categories').doc(curCatId)
+  const snap=await db.collection('categories').doc(curCatId)
     .collection('subcategories').doc(subId).collection('entries').get();
-  let total = 0;
-  snap.forEach(d => { const v = d.data(); total += parseFloat(v.price || v.amount || 0); });
-  const ce = document.getElementById(`sc-${subId}`);
-  const te = document.getElementById(`st-${subId}`);
-  if (ce) ce.textContent = snap.size + (snap.size === 1 ? ' entry' : ' entries');
-  if (te) te.textContent = '₹' + fmt(total);
+  let total=0;
+  snap.forEach(d=>{ const v=d.data(); total+=parseFloat(v.price||v.amount||0); });
+  const ce=document.getElementById(`sc-${subId}`), te=document.getElementById(`st-${subId}`);
+  if (ce) ce.textContent=snap.size+(snap.size===1?' entry':' entries');
+  if (te) te.textContent='₹'+fmt(total);
 }
 
-// ── RENDER: ENTRIES ────────────────────────────────────────────
-function setEntryHead() {
-  const th = document.getElementById('ent-thead');
-  if (curCatData.type === 'labour') {
-    th.innerHTML = `<tr><th>#</th><th>Worker Name</th><th>Role</th><th>Date</th><th>Amount (₹)</th><th></th></tr>`;
+// ── SEARCH & FILTER HELPERS ────────────────────────────────────
+function populateEntryFilters() {
+  const monthSel = document.getElementById('sf-month');
+  const roleSel  = document.getElementById('sf-role');
+  const months   = new Set();
+  const roles    = new Set();
+
+  Object.values(entries).forEach(e => {
+    if (e.date) {
+      const [y,m] = e.date.split('-');
+      months.add(`${y}-${m}`);
+    }
+    if (e.role) roles.add(e.role);
+  });
+
+  const sorted = [...months].sort().reverse();
+  const curM = monthSel.value;
+  monthSel.innerHTML = '<option value="">All Months</option>';
+  sorted.forEach(m => {
+    const [y,mo] = m.split('-');
+    const label = `${MONTHS[parseInt(mo)-1]} ${y}`;
+    monthSel.innerHTML += `<option value="${m}"${curM===m?' selected':''}>${label}</option>`;
+  });
+
+  if (curCatData?.type === 'labour') {
+    roleSel.style.display = 'block';
+    const curR = roleSel.value;
+    roleSel.innerHTML = '<option value="">All Roles</option>';
+    [...roles].sort().forEach(r => {
+      roleSel.innerHTML += `<option value="${r}"${curR===r?' selected':''}>${esc(r)}</option>`;
+    });
   } else {
-    th.innerHTML = `<tr><th>#</th><th>Item Name</th><th>Date</th><th>Price (₹)</th><th>Description</th><th></th></tr>`;
+    roleSel.style.display = 'none';
   }
 }
 
-function renderEntries() {
-  const tbody = document.getElementById('ent-tbody');
-  const tbl   = document.getElementById('ent-table');
-  const empty = document.getElementById('ent-empty');
-  const ids   = Object.keys(entries);
-  tbody.innerHTML = '';
+function applyFilters() {
+  const search = document.getElementById('sf-search').value.trim().toLowerCase();
+  const month  = document.getElementById('sf-month').value;
+  const role   = document.getElementById('sf-role').value;
 
-  tbl.style.display   = ids.length ? 'table' : 'none';
-  empty.style.display = ids.length ? 'none'  : 'block';
+  const ids = Object.keys(entries);
+  const filtered = ids.filter(id => {
+    const e = entries[id];
+    const name = (e.name||'').toLowerCase();
+    if (search && !name.includes(search)) return false;
+    if (month && e.date) {
+      const [y,m] = e.date.split('-');
+      if (`${y}-${m}` !== month) return false;
+    }
+    if (role && e.role !== role) return false;
+    return true;
+  });
 
-  let total = 0;
-  ids.forEach((id, i) => {
-    const e  = entries[id];
-    const tr = document.createElement('tr');
-    if (curCatData.type === 'labour') {
-      const amt = parseFloat(e.amount) || 0; total += amt;
-      tr.innerHTML = `
-        <td class="td-num">${i + 1}</td>
+  const hasFilter = search || month || role;
+  const fc = document.getElementById('filter-count');
+  fc.innerHTML = hasFilter ? `<span>${filtered.length}</span> of ${ids.length}` : '';
+
+  renderEntriesFiltered(filtered);
+}
+
+function clearFilters() {
+  document.getElementById('sf-search').value = '';
+  document.getElementById('sf-month').value  = '';
+  document.getElementById('sf-role').value   = '';
+  document.getElementById('filter-count').innerHTML = '';
+  applyFilters();
+}
+
+// ── RENDER ENTRIES TABLE ───────────────────────────────────────
+function setEntryHead() {
+  const th = document.getElementById('ent-thead');
+  if (curCatData.type==='labour') {
+    th.innerHTML=`<tr><th>#</th><th>Worker Name</th><th>Role</th><th>Date</th><th>Amount (₹)</th><th></th></tr>`;
+  } else {
+    th.innerHTML=`<tr><th>#</th><th>Item Name</th><th>Date</th><th>Price (₹)</th><th>Description</th><th></th></tr>`;
+  }
+}
+
+function renderEntriesFiltered(filteredIds) {
+  const tbody=document.getElementById('ent-tbody');
+  const tbl=document.getElementById('ent-table');
+  const empty=document.getElementById('ent-empty');
+  const noRes=document.getElementById('no-results');
+  const allIds=Object.keys(entries);
+
+  tbody.innerHTML='';
+  const hasFilter = document.getElementById('sf-search').value ||
+                    document.getElementById('sf-month').value  ||
+                    document.getElementById('sf-role').value;
+
+  if (allIds.length===0) {
+    tbl.style.display='none'; empty.style.display='block'; noRes.style.display='none';
+  } else if (filteredIds.length===0) {
+    tbl.style.display='none'; empty.style.display='none'; noRes.style.display='block';
+  } else {
+    tbl.style.display='table'; empty.style.display='none'; noRes.style.display='none';
+  }
+
+  let total=0;
+  filteredIds.forEach((id,i) => {
+    const e=entries[id], tr=document.createElement('tr');
+    if (curCatData.type==='labour') {
+      const amt=parseFloat(e.amount)||0; total+=amt;
+      tr.innerHTML=`
+        <td class="td-num">${i+1}</td>
         <td class="td-name">${esc(e.name)}</td>
         <td><span class="role-tag">${esc(e.role)}</span></td>
         <td class="td-date">${fmtDate(e.date)}</td>
         <td class="td-amt">₹${fmt(amt)}</td>
-        <td><button class="del-row" onclick="deleteEntry('${id}')">🗑</button></td>
-      `;
+        <td><button class="del-row" onclick="deleteEntry('${id}')">🗑</button></td>`;
     } else {
-      const price = parseFloat(e.price) || 0; total += price;
-      tr.innerHTML = `
-        <td class="td-num">${i + 1}</td>
+      const price=parseFloat(e.price)||0; total+=price;
+      tr.innerHTML=`
+        <td class="td-num">${i+1}</td>
         <td class="td-name">${esc(e.name)}</td>
         <td class="td-date">${fmtDate(e.date)}</td>
         <td class="td-amt">₹${fmt(price)}</td>
-        <td class="td-desc">${esc(e.description || '—')}</td>
-        <td><button class="del-row" onclick="deleteEntry('${id}')">🗑</button></td>
-      `;
+        <td class="td-desc">${esc(e.description||'—')}</td>
+        <td><button class="del-row" onclick="deleteEntry('${id}')">🗑</button></td>`;
     }
     tbody.appendChild(tr);
   });
 
-  document.getElementById('ent-count').textContent = ids.length;
-  document.getElementById('ent-total').textContent = '₹' + fmt(total);
+  document.getElementById('ent-count').textContent = allIds.length;
+  document.getElementById('ent-total').textContent = '₹'+fmt(
+    Object.values(entries).reduce((s,e)=>s+parseFloat(e.price||e.amount||0),0)
+  );
+  document.getElementById('ent-filtered-count').textContent = filteredIds.length;
 }
 
 // ── GRAND TOTAL ────────────────────────────────────────────────
 async function calcGrandTotal() {
-  let grand = 0;
+  let grand=0;
   for (const catId of Object.keys(cats)) {
-    const subSnap = await db.collection('categories').doc(catId).collection('subcategories').get();
-    for (const subDoc of subSnap.docs) {
-      const entSnap = await db.collection('categories').doc(catId)
-        .collection('subcategories').doc(subDoc.id).collection('entries').get();
-      entSnap.forEach(d => { const v = d.data(); grand += parseFloat(v.price || v.amount || 0); });
+    const subSnap=await db.collection('categories').doc(catId).collection('subcategories').get();
+    for (const s of subSnap.docs) {
+      const eSnap=await db.collection('categories').doc(catId)
+        .collection('subcategories').doc(s.id).collection('entries').get();
+      eSnap.forEach(d=>{ const v=d.data(); grand+=parseFloat(v.price||v.amount||0); });
     }
   }
-  document.getElementById('gt').textContent = '₹' + fmt(grand);
+  document.getElementById('gt').textContent='₹'+fmt(grand);
+}
+
+// ── ANALYTICS: FETCH ALL DATA ──────────────────────────────────
+async function fetchAllDataForAnalytics() {
+  allData = [];
+  for (const catId of Object.keys(cats)) {
+    const cat = cats[catId];
+    const subSnap = await db.collection('categories').doc(catId).collection('subcategories').get();
+    for (const s of subSnap.docs) {
+      const eSnap = await db.collection('categories').doc(catId)
+        .collection('subcategories').doc(s.id).collection('entries').get();
+      eSnap.forEach(d => {
+        const v = d.data();
+        allData.push({
+          ...v,
+          amount: parseFloat(v.price||v.amount||0),
+          catId, catName: cat.name, catType: cat.type,
+          subName: s.data().name,
+          id: d.id
+        });
+      });
+    }
+  }
+  if (activeTab==='analytics') buildAnalytics();
+}
+
+// ── ANALYTICS BUILD ────────────────────────────────────────────
+function buildAnalytics() {
+  const grand = allData.reduce((s,e)=>s+e.amount,0);
+
+  // Hero
+  document.getElementById('a-grand-total').textContent = fmt(grand);
+  document.getElementById('a-total-cats').textContent = Object.keys(cats).length;
+  document.getElementById('a-total-entries').textContent = allData.length;
+
+  const now = new Date();
+  const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  const thisMonthTotal = allData.filter(e => e.date && e.date.startsWith(thisMonthKey))
+                                .reduce((s,e)=>s+e.amount,0);
+  document.getElementById('a-this-month').textContent = '₹'+fmt(thisMonthTotal);
+
+  // Category bars
+  const catTotals = {};
+  allData.forEach(e => {
+    catTotals[e.catName] = (catTotals[e.catName]||0) + e.amount;
+  });
+  const sortedCats = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
+  const maxCat = sortedCats[0]?.[1] || 1;
+
+  const barColors = ['#F07B0E','#7C6FFF','#0EB8A0','#F43F5E','#FACC15','#22C55E','#38BDF8','#E879F9'];
+  const barList = document.getElementById('a-cat-bars');
+  barList.innerHTML = '';
+  sortedCats.forEach(([name,amt],i) => {
+    const pct = (amt/grand*100).toFixed(1);
+    const w   = (amt/maxCat*100).toFixed(1);
+    const color = barColors[i % barColors.length];
+    barList.innerHTML += `
+      <div class="cat-bar-row">
+        <div class="cb-top">
+          <span class="cb-name">${esc(name)}</span>
+          <span><span class="cb-amt">₹${fmt(amt)}</span><span class="cb-pct">${pct}%</span></span>
+        </div>
+        <div class="cb-track"><div class="cb-fill" style="width:${w}%;background:${color};"></div></div>
+      </div>`;
+  });
+
+  // Pie chart
+  buildPieChart(sortedCats, barColors);
+
+  // Monthly trend
+  buildMonthChart();
+
+  // Month select
+  const months = [...new Set(allData.map(e=>e.date?e.date.slice(0,7):null).filter(Boolean))].sort().reverse();
+  const mSel = document.getElementById('a-month-select');
+  const prev = mSel.value;
+  mSel.innerHTML = '<option value="">— Pick a month —</option>';
+  months.forEach(m => {
+    const [y,mo] = m.split('-');
+    mSel.innerHTML += `<option value="${m}"${prev===m?' selected':''}>${MONTHS[parseInt(mo)-1]} ${y}</option>`;
+  });
+  if (prev) renderMonthEntries();
+
+  // Top items
+  const top = [...allData].sort((a,b)=>b.amount-a.amount).slice(0,8);
+  const topList = document.getElementById('a-top-list');
+  topList.innerHTML = '';
+  top.forEach((e,i) => {
+    topList.innerHTML += `
+      <div class="top-row">
+        <span class="top-rank">#${i+1}</span>
+        <span class="top-name">${esc(e.name)}</span>
+        <span class="top-cat">${esc(e.catName)}</span>
+        ${e.role ? `<span class="me-role">${esc(e.role)}</span>` : ''}
+        <span class="top-amt">₹${fmt(e.amount)}</span>
+      </div>`;
+  });
+}
+
+function buildPieChart(sortedCats, colors) {
+  const ctx = document.getElementById('a-pie-chart').getContext('2d');
+  if (pieChart) pieChart.destroy();
+  if (!sortedCats.length) return;
+  pieChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: sortedCats.map(c=>c[0]),
+      datasets: [{
+        data: sortedCats.map(c=>c[1]),
+        backgroundColor: colors.slice(0, sortedCats.length),
+        borderColor: '#0B0F14', borderWidth: 3,
+        hoverOffset: 8
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { color: '#8899AA', font: { family: 'Barlow', size: 12 }, padding: 12, boxWidth: 12 }
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ₹${fmt(ctx.parsed)} (${(ctx.parsed/ctx.dataset.data.reduce((a,b)=>a+b,0)*100).toFixed(1)}%)`
+          },
+          backgroundColor: '#1C2430', borderColor: '#2A3546', borderWidth: 1,
+          titleColor: '#E8EDF3', bodyColor: '#8899AA'
+        }
+      }
+    }
+  });
+}
+
+function buildMonthChart() {
+  const now = new Date();
+  const labels = [], data = [];
+  for (let i=11; i>=0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const label = `${MONTHS[d.getMonth()].slice(0,3)} ${String(d.getFullYear()).slice(2)}`;
+    labels.push(label);
+    data.push(allData.filter(e=>e.date&&e.date.startsWith(key)).reduce((s,e)=>s+e.amount,0));
+  }
+  const ctx = document.getElementById('a-month-chart').getContext('2d');
+  if (monthChart) monthChart.destroy();
+  monthChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Spending (₹)',
+        data,
+        backgroundColor: data.map((v,i)=> i===11?'rgba(240,123,14,.85)':'rgba(240,123,14,.35)'),
+        borderColor: data.map((v,i)=> i===11?'#F07B0E':'rgba(240,123,14,.5)'),
+        borderWidth: 1, borderRadius: 5
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: { label: ctx=>' ₹'+fmt(ctx.parsed.y) },
+          backgroundColor:'#1C2430', borderColor:'#2A3546', borderWidth:1,
+          titleColor:'#E8EDF3', bodyColor:'#8899AA'
+        }
+      },
+      scales: {
+        x: { grid:{ color:'rgba(42,53,70,.4)' }, ticks:{ color:'#4A5A6A', font:{ size:11 } } },
+        y: { grid:{ color:'rgba(42,53,70,.4)' }, ticks:{ color:'#4A5A6A', font:{ size:11 }, callback: v=>'₹'+fmt(v) }, beginAtZero:true }
+      }
+    }
+  });
+}
+
+function renderMonthEntries() {
+  const month = document.getElementById('a-month-select').value;
+  const container = document.getElementById('a-month-entries');
+  const totalEl   = document.getElementById('a-month-total');
+  if (!month) { container.innerHTML='<div style="text-align:center;color:var(--text-faint);font-size:13px;padding:30px 0;">Select a month above</div>'; totalEl.textContent=''; return; }
+
+  const filtered = allData.filter(e=>e.date&&e.date.startsWith(month));
+  const total    = filtered.reduce((s,e)=>s+e.amount,0);
+  totalEl.textContent = filtered.length ? '₹'+fmt(total) : '';
+
+  if (!filtered.length) { container.innerHTML='<div style="text-align:center;color:var(--text-faint);font-size:13px;padding:30px 0;">No entries for this month</div>'; return; }
+
+  const sorted = [...filtered].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  container.innerHTML = sorted.map(e => `
+    <div class="me-row">
+      <span class="me-name">${esc(e.name)}</span>
+      <span class="me-cat">${esc(e.catName)}</span>
+      ${e.role ? `<span class="me-role">${esc(e.role)}</span>` : ''}
+      <span class="me-date">${fmtDate(e.date)}</span>
+      <span class="me-amt">₹${fmt(e.amount)}</span>
+    </div>`).join('');
 }
 
 // ── MODALS ─────────────────────────────────────────────────────
 function openModal(type) {
-  if (type === 'cat') {
-    document.getElementById('i-cat-name').value = '';
-    pickType('general');
+  if (type==='cat') {
+    document.getElementById('i-cat-name').value=''; pickType('general');
     document.getElementById('m-cat').classList.add('open');
-    setTimeout(() => document.getElementById('i-cat-name').focus(), 80);
-
-  } else if (type === 'sub') {
-    document.getElementById('i-sub-name').value = '';
+    setTimeout(()=>document.getElementById('i-cat-name').focus(),80);
+  } else if (type==='sub') {
+    document.getElementById('i-sub-name').value='';
     document.getElementById('m-sub').classList.add('open');
-    setTimeout(() => document.getElementById('i-sub-name').focus(), 80);
-
-  } else if (type === 'entry') {
-    const isLab = curCatData.type === 'labour';
-    document.getElementById('entry-modal-h').innerHTML =
-      `📝 New <span class="ac">Entry</span> — ${esc(curSubData.name)}`;
-    document.getElementById('f-general').style.display = isLab ? 'none' : 'block';
-    document.getElementById('f-labour').style.display  = isLab ? 'block' : 'none';
-    ['g-name','g-price','g-desc','l-name','l-amount','l-role-other'].forEach(id => {
-      document.getElementById(id).value = '';
-    });
-    document.getElementById('l-role').value = '';
-    document.getElementById('l-other-row').style.display = 'none';
-    const today = new Date().toISOString().split('T')[0];
-    document.getElementById('g-date').value = today;
-    document.getElementById('l-date').value = today;
+    setTimeout(()=>document.getElementById('i-sub-name').focus(),80);
+  } else if (type==='entry') {
+    const isLab=curCatData.type==='labour';
+    document.getElementById('entry-modal-h').innerHTML=`📝 New <span class="ac">Entry</span> — ${esc(curSubData.name)}`;
+    document.getElementById('f-general').style.display=isLab?'none':'block';
+    document.getElementById('f-labour').style.display =isLab?'block':'none';
+    ['g-name','g-price','g-desc','l-name','l-amount','l-role-other'].forEach(id=>document.getElementById(id).value='');
+    document.getElementById('l-role').value='';
+    document.getElementById('l-other-row').style.display='none';
+    const today=new Date().toISOString().split('T')[0];
+    document.getElementById('g-date').value=today; document.getElementById('l-date').value=today;
     document.getElementById('m-entry').classList.add('open');
-    setTimeout(() => document.getElementById(isLab ? 'l-name' : 'g-name').focus(), 80);
+    setTimeout(()=>document.getElementById(isLab?'l-name':'g-name').focus(),80);
   }
 }
-
-function closeModal(type) {
-  document.getElementById(`m-${type}`).classList.remove('open');
-}
+function closeModal(t) { document.getElementById(`m-${t}`).classList.remove('open'); }
 
 // ── SAVE ───────────────────────────────────────────────────────
 async function saveCategory() {
-  const name = document.getElementById('i-cat-name').value.trim();
-  if (!name) { toast('⚠️ Enter a category name', 'err'); return; }
+  const name=document.getElementById('i-cat-name').value.trim();
+  if (!name) { toast('⚠️ Enter a category name','err'); return; }
   try {
-    await db.collection('categories').add({
-      name, type: catTypeForm,
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    closeModal('cat');
-    toast('✅ Category "' + name + '" created!', 'ok');
-  } catch(e) { toast('❌ ' + e.message, 'err'); }
+    await db.collection('categories').add({ name, type:catTypeForm, createdAt:firebase.firestore.FieldValue.serverTimestamp() });
+    closeModal('cat'); toast('✅ Category "'+name+'" created!','ok');
+  } catch(e) { toast('❌ '+e.message,'err'); }
 }
-
 async function saveSubcategory() {
-  const name = document.getElementById('i-sub-name').value.trim();
-  if (!name) { toast('⚠️ Enter a section name', 'err'); return; }
+  const name=document.getElementById('i-sub-name').value.trim();
+  if (!name) { toast('⚠️ Enter a section name','err'); return; }
   try {
-    await db.collection('categories').doc(curCatId)
-      .collection('subcategories').add({
-        name,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-    closeModal('sub');
-    toast('✅ Section "' + name + '" created!', 'ok');
-  } catch(e) { toast('❌ ' + e.message, 'err'); }
+    await db.collection('categories').doc(curCatId).collection('subcategories').add({ name, createdAt:firebase.firestore.FieldValue.serverTimestamp() });
+    closeModal('sub'); toast('✅ Section "'+name+'" created!','ok');
+  } catch(e) { toast('❌ '+e.message,'err'); }
 }
-
 async function saveEntry() {
-  let data = {};
-  if (curCatData.type === 'labour') {
-    const name   = document.getElementById('l-name').value.trim();
-    let role     = document.getElementById('l-role').value;
-    if (role === 'Other') role = document.getElementById('l-role-other').value.trim() || 'Other';
-    const date   = document.getElementById('l-date').value;
-    const amount = parseFloat(document.getElementById('l-amount').value) || 0;
-    if (!name || !role || !date) { toast('⚠️ Name, role and date are required', 'err'); return; }
-    data = { name, role, date, amount, createdAt: firebase.firestore.FieldValue.serverTimestamp() };
+  let data={};
+  if (curCatData.type==='labour') {
+    const name=document.getElementById('l-name').value.trim();
+    let role=document.getElementById('l-role').value;
+    if (role==='Other') role=document.getElementById('l-role-other').value.trim()||'Other';
+    const date=document.getElementById('l-date').value;
+    const amount=parseFloat(document.getElementById('l-amount').value)||0;
+    if (!name||!role||!date) { toast('⚠️ Name, role and date required','err'); return; }
+    data={name,role,date,amount,createdAt:firebase.firestore.FieldValue.serverTimestamp()};
   } else {
-    const name  = document.getElementById('g-name').value.trim();
-    const price = parseFloat(document.getElementById('g-price').value) || 0;
-    const date  = document.getElementById('g-date').value;
-    const desc  = document.getElementById('g-desc').value.trim();
-    if (!name || !date) { toast('⚠️ Name and date are required', 'err'); return; }
-    data = { name, price, date, description: desc, createdAt: firebase.firestore.FieldValue.serverTimestamp() };
+    const name=document.getElementById('g-name').value.trim();
+    const price=parseFloat(document.getElementById('g-price').value)||0;
+    const date=document.getElementById('g-date').value;
+    const desc=document.getElementById('g-desc').value.trim();
+    if (!name||!date) { toast('⚠️ Name and date required','err'); return; }
+    data={name,price,date,description:desc,createdAt:firebase.firestore.FieldValue.serverTimestamp()};
   }
   try {
-    await db.collection('categories').doc(curCatId)
-      .collection('subcategories').doc(curSubId)
-      .collection('entries').add(data);
-    closeModal('entry');
-    toast('✅ Entry saved!', 'ok');
-  } catch(e) { toast('❌ ' + e.message, 'err'); }
+    await db.collection('categories').doc(curCatId).collection('subcategories').doc(curSubId).collection('entries').add(data);
+    closeModal('entry'); toast('✅ Entry saved!','ok');
+  } catch(e) { toast('❌ '+e.message,'err'); }
 }
 
 // ── DELETE ─────────────────────────────────────────────────────
-async function deleteCat(id, e) {
+async function deleteCat(id,e) {
   e.stopPropagation();
   if (!confirm(`Delete category "${cats[id]?.name}"?\nAll sections and entries will also be deleted.`)) return;
   try {
-    const subSnap = await db.collection('categories').doc(id).collection('subcategories').get();
-    for (const s of subSnap.docs) {
-      const entSnap = await db.collection('categories').doc(id)
-        .collection('subcategories').doc(s.id).collection('entries').get();
-      const b = db.batch();
-      entSnap.forEach(d => b.delete(d.ref));
-      await b.commit();
-      await s.ref.delete();
+    const ss=await db.collection('categories').doc(id).collection('subcategories').get();
+    for (const s of ss.docs) {
+      const es=await db.collection('categories').doc(id).collection('subcategories').doc(s.id).collection('entries').get();
+      const b=db.batch(); es.forEach(d=>b.delete(d.ref)); await b.commit(); await s.ref.delete();
     }
     await db.collection('categories').doc(id).delete();
-    toast('🗑 Category deleted', 'ok');
-  } catch(e) { toast('❌ ' + e.message, 'err'); }
+    toast('🗑 Category deleted','ok');
+  } catch(e) { toast('❌ '+e.message,'err'); }
 }
-
-async function deleteSub(id, e) {
+async function deleteSub(id,e) {
   e.stopPropagation();
-  if (!confirm(`Delete section "${subs[id]?.name}"?\nAll its entries will also be deleted.`)) return;
+  if (!confirm(`Delete section "${subs[id]?.name}"? All entries will be deleted.`)) return;
   try {
-    const entSnap = await db.collection('categories').doc(curCatId)
-      .collection('subcategories').doc(id).collection('entries').get();
-    const b = db.batch();
-    entSnap.forEach(d => b.delete(d.ref));
-    await b.commit();
+    const es=await db.collection('categories').doc(curCatId).collection('subcategories').doc(id).collection('entries').get();
+    const b=db.batch(); es.forEach(d=>b.delete(d.ref)); await b.commit();
     await db.collection('categories').doc(curCatId).collection('subcategories').doc(id).delete();
-    toast('🗑 Section deleted', 'ok');
-  } catch(e) { toast('❌ ' + e.message, 'err'); }
+    toast('🗑 Section deleted','ok');
+  } catch(e) { toast('❌ '+e.message,'err'); }
 }
-
 async function deleteEntry(id) {
   if (!confirm('Delete this entry?')) return;
   try {
-    await db.collection('categories').doc(curCatId)
-      .collection('subcategories').doc(curSubId)
-      .collection('entries').doc(id).delete();
-    toast('🗑 Entry deleted', 'ok');
-  } catch(e) { toast('❌ ' + e.message, 'err'); }
+    await db.collection('categories').doc(curCatId).collection('subcategories').doc(curSubId).collection('entries').doc(id).delete();
+    toast('🗑 Entry deleted','ok');
+  } catch(e) { toast('❌ '+e.message,'err'); }
 }
 
 // ── TYPE PICKER ────────────────────────────────────────────────
 function pickType(t) {
-  catTypeForm = t;
-  document.getElementById('tp-gen').className = 'tp general' + (t === 'general' ? ' sel' : '');
-  document.getElementById('tp-lab').className = 'tp labour'  + (t === 'labour'  ? ' sel' : '');
+  catTypeForm=t;
+  document.getElementById('tp-gen').className='tp general'+(t==='general'?' sel':'');
+  document.getElementById('tp-lab').className='tp labour' +(t==='labour' ?' sel':'');
 }
 
 // ── KEYBOARD ──────────────────────────────────────────────────
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') ['cat','sub','entry'].forEach(closeModal);
+  if (e.key==='Escape') ['cat','sub','entry'].forEach(closeModal);
 });
 ['m-cat','m-sub','m-entry'].forEach(id => {
   document.getElementById(id).addEventListener('click', e => {
-    if (e.target === e.currentTarget) closeModal(id.slice(2));
+    if (e.target===e.currentTarget) closeModal(id.slice(2));
   });
 });
 
-// ── UTILS ──────────────────────────────────────────────────────
-function esc(s = '') {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
-function fmt(n) {
-  return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+// ── CONSTANTS & UTILS ──────────────────────────────────────────
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function esc(s='') { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fmt(n) { return Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function fmtDate(d) {
   if (!d) return '—';
-  const [y, m, day] = d.split('-');
-  return `${parseInt(day)} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(m)-1]} ${y}`;
+  const [y,m,day]=d.split('-');
+  return `${parseInt(day)} ${MONTHS[parseInt(m)-1].slice(0,3)} ${y}`;
 }
 let toastT;
-function toast(msg, type = 'ok') {
-  const el = document.getElementById('toast');
-  el.textContent = msg; el.className = 'show ' + type;
-  clearTimeout(toastT); toastT = setTimeout(() => el.className = '', 2600);
+function toast(msg,type='ok') {
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.className='show '+type;
+  clearTimeout(toastT); toastT=setTimeout(()=>el.className='',2600);
 }
 </script>
 </body>
